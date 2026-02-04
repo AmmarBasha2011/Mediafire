@@ -20,7 +20,7 @@ $stmt->bind_param("i", $user_id);
 $stmt->execute();
 $result = $stmt->get_result();
 $user = $result->fetch_assoc();
-$storage_type = $user['storage_type'] ?? 'filesystem';
+$storage_type = ($user && isset($user['storage_type'])) ? $user['storage_type'] : 'filesystem';
 $stmt->close();
 
 // Get folders in current directory
@@ -34,8 +34,10 @@ if ($current_folder_id) {
 $stmt->execute();
 $result = $stmt->get_result();
 $folders = [];
-while ($row = $result->fetch_assoc()) {
-    $folders[] = $row;
+if ($result) {
+    while ($row = $result->fetch_assoc()) {
+        $folders[] = $row;
+    }
 }
 $stmt->close();
 
@@ -47,22 +49,30 @@ if ($current_folder_id) {
     $stmt = $conn->prepare("SELECT id, original_filename, file_size, file_type, upload_date FROM files WHERE user_id = ? AND folder_id IS NULL ORDER BY upload_date DESC");
     $stmt->bind_param("i", $user_id);
 }
-$stmt->execute();
-$result = $stmt->get_result();
-$files = [];
-while ($row = $result->fetch_assoc()) {
-    $files[] = $row;
+if ($stmt->execute()) {
+    $result = $stmt->get_result();
+    $files = [];
+    if ($result) {
+        while ($row = $result->fetch_assoc()) {
+            $files[] = $row;
+        }
+    }
+} else {
+    $files = [];
 }
 $stmt->close();
 
 // Get all user's files for storage calculation
 $stmt = $conn->prepare("SELECT file_size FROM files WHERE user_id = ?");
 $stmt->bind_param("i", $user_id);
-$stmt->execute();
-$result = $stmt->get_result();
 $total_size = 0;
-while ($row = $result->fetch_assoc()) {
-    $total_size += $row['file_size'];
+if ($stmt->execute()) {
+    $result = $stmt->get_result();
+    if ($result) {
+        while ($row = $result->fetch_assoc()) {
+            $total_size += $row['file_size'];
+        }
+    }
 }
 $stmt->close();
 
@@ -683,7 +693,14 @@ $storage_percentage = ($total_size / $storage_limit) * 100;
 
             <div class="section-header">
                 <h2 class="section-title">
-                    <?php echo $current_folder_id ? htmlspecialchars(end($breadcrumbs)['name']) : 'Root Directory'; ?>
+                    <?php
+                        $display_name = 'Root Directory';
+                        if ($current_folder_id && !empty($breadcrumbs)) {
+                            $last_crumb = end($breadcrumbs);
+                            $display_name = $last_crumb['name'];
+                        }
+                        echo htmlspecialchars($display_name);
+                    ?>
                 </h2>
                 <button class="new-folder-btn" onclick="openNewFolderModal()">+ New Folder</button>
             </div>

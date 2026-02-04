@@ -60,8 +60,9 @@ function initializeDatabase() {
 
     // Add folder_id to files table if it doesn't exist
     $result = $conn->query("SHOW COLUMNS FROM files LIKE 'folder_id'");
-    if ($result->num_rows == 0) {
+    if ($result && $result->num_rows == 0) {
         $conn->query("ALTER TABLE files ADD COLUMN folder_id INT DEFAULT NULL AFTER user_id");
+        // Try to add foreign key, ignore if it fails (might already exist or unsupported)
         $conn->query("ALTER TABLE files ADD FOREIGN KEY (folder_id) REFERENCES folders(id) ON DELETE CASCADE");
     }
     
@@ -75,6 +76,10 @@ define('STORAGE_LIMIT', 5368709120); // 5GB = 5 * 1024 * 1024 * 1024
 function getUserStorageUsage($user_id) {
     $conn = getDBConnection();
     $stmt = $conn->prepare("SELECT SUM(file_size) as total FROM files WHERE user_id = ?");
+    if (!$stmt) {
+        $conn->close();
+        return 0;
+    }
     $stmt->bind_param("i", $user_id);
     $stmt->execute();
     $result = $stmt->get_result();

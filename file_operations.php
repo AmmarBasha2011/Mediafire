@@ -16,24 +16,28 @@ function getAllFilesInFolder($conn, $folder_id, $user_id) {
 
     // Get files in this folder
     $stmt = $conn->prepare("SELECT filename, storage_type FROM files WHERE folder_id = ? AND user_id = ?");
-    $stmt->bind_param("ii", $folder_id, $user_id);
-    $stmt->execute();
-    $result = $stmt->get_result();
-    while ($row = $result->fetch_assoc()) {
-        $files[] = $row;
+    if ($stmt) {
+        $stmt->bind_param("ii", $folder_id, $user_id);
+        $stmt->execute();
+        $result = $stmt->get_result();
+        while ($row = $result->fetch_assoc()) {
+            $files[] = $row;
+        }
+        $stmt->close();
     }
-    $stmt->close();
 
     // Get subfolders
     $stmt = $conn->prepare("SELECT id FROM folders WHERE parent_id = ? AND user_id = ?");
-    $stmt->bind_param("ii", $folder_id, $user_id);
-    $stmt->execute();
-    $result = $stmt->get_result();
-    $subfolders = [];
-    while ($row = $result->fetch_assoc()) {
-        $subfolders[] = $row['id'];
+    if ($stmt) {
+        $stmt->bind_param("ii", $folder_id, $user_id);
+        $stmt->execute();
+        $result = $stmt->get_result();
+        $subfolders = [];
+        while ($row = $result->fetch_assoc()) {
+            $subfolders[] = $row['id'];
+        }
+        $stmt->close();
     }
-    $stmt->close();
 
     foreach ($subfolders as $sub_id) {
         $files = array_merge($files, getAllFilesInFolder($conn, $sub_id, $user_id));

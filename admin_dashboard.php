@@ -11,11 +11,11 @@ $conn = getDBConnection();
 
 // Get total users
 $result = $conn->query("SELECT COUNT(*) as total FROM users");
-$total_users = $result->fetch_assoc()['total'];
+$total_users = ($result) ? $result->fetch_assoc()['total'] : 0;
 
 // Get total files
 $result = $conn->query("SELECT COUNT(*) as total, SUM(file_size) as total_size FROM files");
-$file_stats = $result->fetch_assoc();
+$file_stats = ($result) ? $result->fetch_assoc() : ['total' => 0, 'total_size' => 0];
 $total_files = $file_stats['total'];
 $total_size = $file_stats['total_size'] ?? 0;
 
@@ -28,8 +28,10 @@ $result = $conn->query("
     GROUP BY u.id
     ORDER BY u.created_at DESC
 ");
-while ($row = $result->fetch_assoc()) {
-    $users[] = $row;
+if ($result) {
+    while ($row = $result->fetch_assoc()) {
+        $users[] = $row;
+    }
 }
 
 // Get files list
@@ -41,8 +43,10 @@ $result = $conn->query("
     ORDER BY f.upload_date DESC
     LIMIT 100
 ");
-while ($row = $result->fetch_assoc()) {
-    $files[] = $row;
+if ($result) {
+    while ($row = $result->fetch_assoc()) {
+        $files[] = $row;
+    }
 }
 
 $conn->close();
