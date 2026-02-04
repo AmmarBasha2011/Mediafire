@@ -10,6 +10,38 @@ if (!isset($_SESSION['user_id'])) {
 $user_id = $_SESSION['user_id'];
 $conn = getDBConnection();
 
+// Recursive function to get all files in this folder and subfolders
+function getAllFilesInFolder($conn, $folder_id, $user_id) {
+    $files = [];
+
+    // Get files in this folder
+    $stmt = $conn->prepare("SELECT filename, storage_type FROM files WHERE folder_id = ? AND user_id = ?");
+    $stmt->bind_param("ii", $folder_id, $user_id);
+    $stmt->execute();
+    $result = $stmt->get_result();
+    while ($row = $result->fetch_assoc()) {
+        $files[] = $row;
+    }
+    $stmt->close();
+
+    // Get subfolders
+    $stmt = $conn->prepare("SELECT id FROM folders WHERE parent_id = ? AND user_id = ?");
+    $stmt->bind_param("ii", $folder_id, $user_id);
+    $stmt->execute();
+    $result = $stmt->get_result();
+    $subfolders = [];
+    while ($row = $result->fetch_assoc()) {
+        $subfolders[] = $row['id'];
+    }
+    $stmt->close();
+
+    foreach ($subfolders as $sub_id) {
+        $files = array_merge($files, getAllFilesInFolder($conn, $sub_id, $user_id));
+    }
+
+    return $files;
+}
+
 // Delete file
 if (isset($_POST['action']) && $_POST['action'] == 'delete' && isset($_POST['file_id'])) {
     $file_id = intval($_POST['file_id']);
@@ -106,6 +138,66 @@ elseif (isset($_GET['action']) && $_GET['action'] == 'download' && isset($_GET['
     
     echo 'File not found';
     $stmt->close();
+}
+
+// Create folder
+elseif (isset($_POST['action']) && $_POST['action'] == 'create_folder' && isset($_POST['name'])) {
+    $name = trim($_POST['name']);
+    $parent_id = isset($_POST['parent_id']) ? intval($_POST['parent_id']) : null;
+
+    if (empty($name)) {
+        echo json_encode(['success' => false, 'message' => 'Folder name cannot be empty']);
+        exit();
+    }
+
+    $stmt = $conn->prepare("INSERT INTO folders (user_id, parent_id, name) VALUES (?, ?, ?)");
+    $stmt->bind_param("iis", $user_id, $parent_id, $name);
+
+    if ($stmt->execute()) {
+        echo json_encode(['success' => true, 'message' => 'Folder created successfully']);
+    } else {
+        echo json_encode(['success' => false, 'message' => 'Failed to create folder']);
+    }
+
+    $stmt->close();
+}
+
+// Delete folder
+elseif (isset($_POST['action']) && $_POST['action'] == 'delete_folder' && isset($_POST['folder_id'])) {
+    $folder_id = intval($_POST['folder_id']);
+
+    // Check if folder belongs to user
+    $stmt = $conn->prepare("SELECT id FROM folders WHERE id = ? AND user_id = ?");
+    $stmt->bind_param("ii", $folder_id, $user_id);
+    $stmt->execute();
+    $result = $stmt->get_result();
+
+    if ($result->num_rows > 0) {
+        // Delete folder (cascading delete will handle files if set up,
+        // but we need to manually delete physical files for filesystem storage)
+
+        $all_files = getAllFilesInFolder($conn, $folder_id, $user_id);
+
+        $stmt = $conn->prepare("DELETE FROM folders WHERE id = ? AND user_id = ?");
+        $stmt->bind_param("ii", $folder_id, $user_id);
+
+        if ($stmt->execute()) {
+            // Delete physical files
+            foreach ($all_files as $file) {
+                if ($file['storage_type'] === 'filesystem') {
+                    $filepath = 'uploads/' . $file['filename'];
+                    if (file_exists($filepath)) {
+                        unlink($filepath);
+                    }
+                }
+            }
+            echo json_encode(['success' => true, 'message' => 'Folder deleted successfully']);
+        } else {
+            echo json_encode(['success' => false, 'message' => 'Failed to delete folder']);
+        }
+    } else {
+        echo json_encode(['success' => false, 'message' => 'Folder not found']);
+    }
 }
 
 else {

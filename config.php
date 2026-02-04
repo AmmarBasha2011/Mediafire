@@ -31,6 +31,18 @@ function initializeDatabase() {
     )";
     $conn->query($sql);
     
+    // Folders table
+    $sql = "CREATE TABLE IF NOT EXISTS folders (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        user_id INT NOT NULL,
+        parent_id INT DEFAULT NULL,
+        name VARCHAR(255) NOT NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+        FOREIGN KEY (parent_id) REFERENCES folders(id) ON DELETE CASCADE
+    )";
+    $conn->query($sql);
+
     // Files table
     $sql = "CREATE TABLE IF NOT EXISTS files (
         id INT AUTO_INCREMENT PRIMARY KEY,
@@ -45,6 +57,13 @@ function initializeDatabase() {
         FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
     )";
     $conn->query($sql);
+
+    // Add folder_id to files table if it doesn't exist
+    $result = $conn->query("SHOW COLUMNS FROM files LIKE 'folder_id'");
+    if ($result->num_rows == 0) {
+        $conn->query("ALTER TABLE files ADD COLUMN folder_id INT DEFAULT NULL AFTER user_id");
+        $conn->query("ALTER TABLE files ADD FOREIGN KEY (folder_id) REFERENCES folders(id) ON DELETE CASCADE");
+    }
     
     $conn->close();
 }
