@@ -27,7 +27,20 @@ function initializeDatabase() {
         phone VARCHAR(20) NOT NULL,
         password VARCHAR(255) NOT NULL,
         storage_type ENUM('filesystem', 'database') DEFAULT 'filesystem',
+        is_admin TINYINT(1) DEFAULT 0,
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    )";
+    $conn->query($sql);
+    
+    // Folders table (NEW)
+    $sql = "CREATE TABLE IF NOT EXISTS folders (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        user_id INT NOT NULL,
+        folder_name VARCHAR(255) NOT NULL,
+        parent_id INT NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+        FOREIGN KEY (parent_id) REFERENCES folders(id) ON DELETE CASCADE
     )";
     $conn->query($sql);
     
@@ -35,6 +48,7 @@ function initializeDatabase() {
     $sql = "CREATE TABLE IF NOT EXISTS files (
         id INT AUTO_INCREMENT PRIMARY KEY,
         user_id INT NOT NULL,
+        folder_id INT NULL,
         filename VARCHAR(255) NOT NULL,
         original_filename VARCHAR(255) NOT NULL,
         file_size BIGINT NOT NULL,
@@ -42,9 +56,26 @@ function initializeDatabase() {
         file_data LONGBLOB NULL,
         storage_type ENUM('filesystem', 'database') DEFAULT 'filesystem',
         upload_date TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+        FOREIGN KEY (folder_id) REFERENCES folders(id) ON DELETE CASCADE
     )";
     $conn->query($sql);
+    
+    // Create admin user if doesn't exist
+    $stmt = $conn->prepare("SELECT id FROM users WHERE email = 'admin@mediashare.local'");
+    $stmt->execute();
+    $result = $stmt->get_result();
+    
+    if ($result->num_rows === 0) {
+        $admin_email = 'admin@mediashare.local';
+        $admin_phone = '+0000000000';
+        $admin_password = password_hash('INEX@ammar2011', PASSWORD_DEFAULT);
+        
+        $stmt = $conn->prepare("INSERT INTO users (email, phone, password, is_admin) VALUES (?, ?, ?, 1)");
+        $stmt->bind_param("sss", $admin_email, $admin_phone, $admin_password);
+        $stmt->execute();
+    }
+    $stmt->close();
     
     $conn->close();
 }

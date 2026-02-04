@@ -13,8 +13,9 @@ AddDefaultCharset UTF-8
 # Enable error reporting (disable in production)
 php_flag display_errors Off
 
-# Set max upload size (adjust as needed)
-php_value upload_max_filesize 100M
-php_value post_max_size 100M
-php_value max_execution_time 300
-php_value max_input_time 300
+# Set max upload size - INCREASED FOR LARGE FILES
+php_value upload_max_filesize 500M
+php_value post_max_size 500M
+php_value max_execution_time 600
+php_value max_input_time 600
+php_value memory_limit 256M

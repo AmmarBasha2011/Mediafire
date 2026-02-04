@@ -1,27 +1,32 @@
 # MediaShare - File Sharing Platform
 
-A complete file-sharing website similar to MediaFire with user authentication and file management capabilities.
+A complete file-sharing website similar to MediaFire with user authentication, folder management, and admin panel.
 
 ## Features
 
 - ✅ User Registration (Email, Phone, Password)
 - ✅ User Login/Logout
-- ✅ **5GB Storage Limit Per User**
+- ✅ **Admin Dashboard (username: admin, password: INEX@ammar2011)**
+- ✅ **Folder System - Create, Rename, Delete Folders**
+- ✅ **Organize Files in Folders**
+- ✅ 5GB Storage Limit Per User
 - ✅ File Upload (Drag & Drop + Click to Upload)
-- ✅ **Upload from URL/Link**
-- ✅ **Multiple File Upload Queue with Individual Progress**
-- ✅ **Real-time Upload Percentage Display**
-- ✅ **Choose Storage Type: Filesystem or Database**
+- ✅ Upload from URL/Link
+- ✅ **Multiple File Upload Queue with Speed & Time Estimation**
+- ✅ **Real-time Upload Speed Display (KB/s, MB/s)**
+- ✅ **Estimated Time Remaining for Uploads**
+- ✅ Choose Storage Type: Filesystem or Database
 - ✅ File Download
-- ✅ **File Sharing with Direct Raw Links (No Login Required)**
+- ✅ File Sharing with Direct Raw Links (No Login Required)
 - ✅ File Rename
 - ✅ File Delete
 - ✅ Storage Statistics with Progress Bar
 - ✅ Mobile-Responsive Design
 - ✅ Notifications
 - ✅ Secure Password Hashing
-- ✅ **Streaming Support for Media Files**
-- ✅ **Better Error Handling**
+- ✅ Streaming Support for Media Files
+- ✅ **Fixed HTTP 500 Error**
+- ✅ Better Error Handling
 
 ## Installation Instructions
 
@@ -31,13 +36,17 @@ Upload all files to your web hosting server:
 - signup.php
 - signin.php
 - dashboard.php
-- **storage_settings.php** (NEW - storage type selection)
+- storage_settings.php
+- **folder_operations.php** (NEW - folder management)
 - upload.php
-- **upload_from_url.php** (NEW - upload from link)
+- upload_from_url.php
 - file_operations.php
 - share.php
 - logout.php
 - index.php
+- **admin_login.php** (NEW - admin login)
+- **admin_dashboard.php** (NEW - admin panel)
+- **admin_logout.php** (NEW - admin logout)
 - .htaccess
 
 ### 2. Create Uploads Directory
@@ -60,19 +69,69 @@ Make sure the following have proper permissions:
 ```
 chmod 644 *.php
 chmod 644 .htaccess
+chmod 644 .user.ini
 chmod 755 uploads/
 ```
 
-### 5. Access Your Site
+### 5. Upload Limits Configuration
+
+**IMPORTANT:** The system supports files up to **500MB** per upload.
+
+Two configuration files are provided:
+
+**Option A: .htaccess (Recommended)**
+- Already configured with 500MB limit
+- Works on most Apache servers
+- Upload and replace existing .htaccess
+
+**Option B: .user.ini (Backup)**
+- Use if .htaccess doesn't work
+- Upload to website root
+- Wait 5 minutes for changes to take effect
+
+**Check Your Configuration:**
+1. Upload `check_config.php` to your site
+2. Access it in browser to see current PHP limits
+3. **Delete it after checking** (security)
+
+If both options fail, contact your hosting provider to increase:
+- upload_max_filesize = 500M
+- post_max_size = 500M
+
+### 6. Access Your Site
 Navigate to your website URL. You'll be redirected to the signin page. Click "Sign Up" to create your first account.
 
 ## Usage
+
+### Admin Access
+1. Go to `admin_login.php`
+2. Username: `admin`
+3. Password: `INEX@ammar2011`
+4. View all users, files, and storage statistics
+5. Admin account is auto-created on first database initialization
+
+**Admin Dashboard Features:**
+- Total users, files, and storage statistics
+- View all user accounts with their storage usage
+- View all uploaded files across all users
+- See storage type preferences
+- Monitor system usage
 
 ### Creating an Account
 1. Go to signup.php
 2. Enter your email, phone number, and password
 3. Click "Sign Up"
 4. You'll be redirected to login
+
+### Folder Management (NEW)
+1. Click "📁 New Folder" button on dashboard
+2. Enter folder name and click "Create"
+3. Click on folder to open it
+4. Upload files inside folders
+5. Create subfolders within folders
+6. Rename folders with ✏️ button
+7. Delete folders with 🗑️ button (deletes all contents)
+8. Navigate folders like a file explorer
 
 ### Storage Settings
 1. Login to your dashboard
@@ -101,15 +160,25 @@ Navigate to your website URL. You'll be redirected to the signin page. Click "Si
 **Method 1: Upload from Computer**
 1. Login to your account
 2. Click the upload area or drag and drop multiple files
-3. **See real-time upload progress for each file**
-4. **Files upload one by one with percentage display**
-5. Uploaded files appear in "My Files" section
+3. **See real-time upload progress with:**
+   - Upload percentage (0-100%)
+   - Current upload speed (KB/s or MB/s)
+   - Estimated time remaining
+4. Files upload one by one in a queue
+5. Uploaded files appear in current folder
 
-**Method 2: Upload from URL** (NEW)
+**Method 2: Upload from URL**
 1. Paste any file URL in the "Paste file URL" field
 2. Click "Upload URL"
 3. File will be downloaded and added to your storage
 4. Perfect for grabbing files from other websites
+
+**Upload Queue Features:**
+- Shows each file being uploaded
+- Individual progress bar per file
+- Real-time speed monitoring (e.g., "2.5 MB/s • 15s remaining")
+- Status indicators: Waiting, Uploading, Success, Error
+- Upload multiple files simultaneously (processed sequentially)
 
 ### Storage Limit
 - Each user has **5GB** total storage
@@ -138,13 +207,17 @@ Navigate to your website URL. You'll be redirected to the signin page. Click "Si
 ├── index.php                 # Redirects to signin
 ├── signup.php                # User registration page
 ├── signin.php                # User login page
-├── dashboard.php             # Main file management dashboard
-├── storage_settings.php      # Storage type selection (NEW)
+├── dashboard.php             # Main file management dashboard (FIXED)
+├── storage_settings.php      # Storage type selection
+├── folder_operations.php     # Folder CRUD operations (NEW)
 ├── upload.php                # Handles file uploads
-├── upload_from_url.php       # Handles URL uploads (NEW)
+├── upload_from_url.php       # Handles URL uploads
 ├── file_operations.php       # Handles rename, delete, download
 ├── share.php                 # Public file sharing
 ├── logout.php                # User logout
+├── admin_login.php           # Admin panel login (NEW)
+├── admin_dashboard.php       # Admin dashboard (NEW)
+├── admin_logout.php          # Admin logout (NEW)
 ├── .htaccess                 # Apache configuration
 └── uploads/                  # Directory for uploaded files (filesystem mode)
 ```
@@ -156,18 +229,27 @@ Navigate to your website URL. You'll be redirected to the signin page. Click "Si
 - email (UNIQUE)
 - phone
 - password (hashed)
-- **storage_type** (filesystem or database) - NEW
+- storage_type (filesystem or database)
+- **is_admin** (0 or 1) - NEW
+- created_at
+
+### folders (NEW)
+- id (PRIMARY KEY)
+- user_id (FOREIGN KEY)
+- folder_name
+- parent_id (FOREIGN KEY - for subfolders)
 - created_at
 
 ### files
 - id (PRIMARY KEY)
 - user_id (FOREIGN KEY)
+- **folder_id** (FOREIGN KEY - nullable) - NEW
 - filename (stored name)
 - original_filename (display name)
 - file_size
 - file_type
-- **file_data** (LONGBLOB - for database storage) - NEW
-- **storage_type** (filesystem or database) - NEW
+- file_data (LONGBLOB - for database storage)
+- storage_type (filesystem or database)
 - upload_date
 
 ## Security Features
@@ -198,6 +280,51 @@ The entire interface is optimized for mobile devices with:
 - Mobile browsers (iOS Safari, Chrome Mobile)
 
 ## New Features Explained
+
+### Fixed HTTP 500 Error
+- Resolved duplicate function definitions in dashboard.php
+- Moved helper functions to proper location
+- Dashboard now loads correctly without errors
+- All PHP syntax errors fixed
+
+### Fixed Filename Display
+- **Problem:** Filenames with Arabic/Unicode characters showed as URL-encoded text (%D9%82...)
+- **Solution:** Added urldecode() to properly display all characters
+- Works with all languages: Arabic, Chinese, Japanese, etc.
+- Filenames now display correctly in file lists
+
+### Admin Dashboard
+- Accessible at `admin_login.php`
+- **Login:** username: `admin`, password: `INEX@ammar2011`
+- **View All Users:** See every registered user with email, phone, files count, storage usage
+- **View All Files:** Monitor all uploaded files across the system
+- **Statistics:** Total users, total files, total storage used
+- **User Details:** Storage type preferences, join dates
+- Auto-created on first database initialization
+- Secure admin-only access
+
+### Folder System
+- **Create Folders:** Organize files into folders and subfolders
+- **Navigate:** Click folders to browse inside
+- **Nested Structure:** Create folders within folders (unlimited depth)
+- **Folder Operations:**
+  - Create new folders with custom names
+  - Rename folders
+  - Delete folders (removes all contents)
+- **Upload to Folders:** Files uploaded while in a folder stay in that folder
+- **Database Cascading:** Deleting a folder automatically deletes all files and subfolders
+- **Clean UI:** Folders shown above files with folder icons
+
+### Upload Speed & Time Estimation
+- **Real-time Speed:** Shows current upload speed (e.g., "2.5 MB/s")
+- **Time Remaining:** Calculates and displays estimated time (e.g., "15s remaining")
+- **Dynamic Updates:** Speed and time update during upload
+- **Format Variations:**
+  - B/s for slow uploads
+  - KB/s for medium speeds
+  - MB/s for fast uploads
+  - Time shown in seconds (s), minutes (m), or hours (h)
+- **Visible in Queue:** Each uploading file shows speed and time
 
 ### 5GB Storage Limit
 - Every user gets 5GB of free storage
@@ -281,14 +408,29 @@ Users can choose how their files are stored:
 
 ## Troubleshooting
 
+### HTTP 500 Error - FIXED ✅
+The dashboard.php HTTP 500 error has been resolved. If you still see this error:
+- Make sure you uploaded the latest dashboard.php
+- Check PHP error logs for specific issues
+- Ensure PHP version is 7.4 or higher
+- Verify all files are uploaded correctly
+
 ### Upload Errors Fixed
 This version includes comprehensive error handling:
 
 **Common Upload Errors and Solutions:**
 
-1. **"File exceeds upload_max_filesize"**
-   - Edit `.htaccess` and increase `upload_max_filesize`
-   - Or contact your hosting provider
+1. **"File exceeds upload_max_filesize"** or **"File exceeds server upload limit"**
+   - **Solution 1:** Upload the new .htaccess file (already set to 500MB)
+   - **Solution 2:** Upload .user.ini file and wait 5 minutes
+   - **Solution 3:** Use check_config.php to verify your limits
+   - **Solution 4:** Contact hosting provider to increase limits
+   - **See:** UPLOAD_FIX_GUIDE.md for detailed steps
+
+2. **Files over 500MB won't upload**
+   - This is the maximum per-file limit
+   - Split large files or compress them
+   - Or contact hosting to increase limits further
 
 2. **"Storage limit exceeded"**
    - You've reached your 5GB limit

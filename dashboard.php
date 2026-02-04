@@ -22,8 +22,30 @@ $user = $result->fetch_assoc();
 $storage_type = $user['storage_type'] ?? 'filesystem';
 $stmt->close();
 
-$stmt = $conn->prepare("SELECT id, original_filename, file_size, file_type, upload_date FROM files WHERE user_id = ? ORDER BY upload_date DESC");
-$stmt->bind_param("i", $user_id);
+// Get current folder
+$current_folder = isset($_GET['folder']) ? intval($_GET['folder']) : null;
+
+// Get folders in current directory
+if ($current_folder) {
+    $stmt = $conn->prepare("SELECT id, folder_name, created_at FROM folders WHERE user_id = ? AND parent_id = ? ORDER BY folder_name");
+    $stmt->bind_param("ii", $user_id, $current_folder);
+} else {
+    $stmt = $conn->prepare("SELECT id, folder_name, created_at FROM folders WHERE user_id = ? AND parent_id IS NULL ORDER BY folder_name");
+    $stmt->bind_param("i", $user_id);
+}
+$stmt->execute();
+$result = $stmt->get_result();
+$folders = $result->fetch_all(MYSQLI_ASSOC);
+$stmt->close();
+
+// Get files in current directory
+if ($current_folder) {
+    $stmt = $conn->prepare("SELECT id, original_filename, file_size, file_type, upload_date FROM files WHERE user_id = ? AND folder_id = ? ORDER BY upload_date DESC");
+    $stmt->bind_param("ii", $user_id, $current_folder);
+} else {
+    $stmt = $conn->prepare("SELECT id, original_filename, file_size, file_type, upload_date FROM files WHERE user_id = ? AND folder_id IS NULL ORDER BY upload_date DESC");
+    $stmt->bind_param("i", $user_id);
+}
 $stmt->execute();
 $result = $stmt->get_result();
 $files = $result->fetch_all(MYSQLI_ASSOC);
@@ -38,6 +60,26 @@ foreach ($files as $file) {
 
 $storage_limit = 5368709120; // 5GB
 $storage_percentage = ($total_size / $storage_limit) * 100;
+
+// Helper functions
+function formatBytes($bytes, $precision = 2) {
+    $units = array('B', 'KB', 'MB', 'GB', 'TB');
+    $bytes = max($bytes, 0);
+    $pow = floor(($bytes ? log($bytes) : 0) / log(1024));
+    $pow = min($pow, count($units) - 1);
+    $bytes /= pow(1024, $pow);
+    return round($bytes, $precision) . ' ' . $units[$pow];
+}
+
+function getFileIcon($fileType) {
+    if (strpos($fileType, 'image') !== false) return '🖼️';
+    if (strpos($fileType, 'video') !== false) return '🎥';
+    if (strpos($fileType, 'audio') !== false) return '🎵';
+    if (strpos($fileType, 'pdf') !== false) return '📄';
+    if (strpos($fileType, 'zip') !== false || strpos($fileType, 'rar') !== false) return '📦';
+    if (strpos($fileType, 'text') !== false) return '📝';
+    return '📄';
+}
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -552,7 +594,7 @@ $storage_percentage = ($total_size / $storage_limit) * 100;
             <div class="upload-area" id="uploadArea">
                 <div class="upload-icon">📤</div>
                 <div class="upload-text">Click to upload or drag and drop</div>
-                <div class="upload-subtext">Any file type supported • Multiple files allowed</div>
+                <div class="upload-subtext">Any file type supported • Multiple files allowed • Max 500MB per file</div>
             </div>
             
             <div style="text-align: center; margin: 15px 0; color: #999; font-size: 14px;">OR</div>
@@ -567,19 +609,41 @@ $storage_percentage = ($total_size / $storage_limit) * 100;
         </div>
         
         <div class="files-section">
-            <h2 class="section-title">My Files</h2>
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
+                <h2 class="section-title" style="margin-bottom: 0;">My Files</h2>
+                <button onclick="showCreateFolder()" style="padding: 10px 20px; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; border: none; border-radius: 8px; font-weight: 600; cursor: pointer;">
+                    📁 New Folder
+                </button>
+            </div>
+            
             <div class="file-list" id="fileList">
-                <?php if (empty($files)): ?>
+                <?php if (empty($folders) && empty($files)): ?>
                     <div class="empty-state">
                         <div class="empty-icon">📂</div>
-                        <div>No files yet. Upload your first file!</div>
+                        <div>No files or folders yet. Create a folder or upload your first file!</div>
                     </div>
                 <?php else: ?>
+                    <?php foreach ($folders as $folder): ?>
+                        <div class="file-item folder-item" data-folder-id="<?php echo $folder['id']; ?>">
+                            <div class="file-icon">📁</div>
+                            <div class="file-info" onclick="openFolder(<?php echo $folder['id']; ?>)" style="cursor: pointer;">
+                                <div class="file-name"><?php echo htmlspecialchars($folder['folder_name']); ?></div>
+                                <div class="file-meta">
+                                    Folder • Created <?php echo date('M j, Y', strtotime($folder['created_at'])); ?>
+                                </div>
+                            </div>
+                            <div class="file-actions">
+                                <button class="action-btn" onclick="event.stopPropagation(); renameFolder(<?php echo $folder['id']; ?>, '<?php echo htmlspecialchars($folder['folder_name'], ENT_QUOTES); ?>')" title="Rename">✏️</button>
+                                <button class="action-btn" onclick="event.stopPropagation(); deleteFolder(<?php echo $folder['id']; ?>)" title="Delete">🗑️</button>
+                            </div>
+                        </div>
+                    <?php endforeach; ?>
+                    
                     <?php foreach ($files as $file): ?>
                         <div class="file-item" data-file-id="<?php echo $file['id']; ?>">
                             <div class="file-icon"><?php echo getFileIcon($file['file_type']); ?></div>
                             <div class="file-info">
-                                <div class="file-name"><?php echo htmlspecialchars($file['original_filename']); ?></div>
+                                <div class="file-name"><?php echo htmlspecialchars(urldecode($file['original_filename'])); ?></div>
                                 <div class="file-meta">
                                     <?php echo formatBytes($file['file_size']); ?> • 
                                     <?php echo date('M j, Y', strtotime($file['upload_date'])); ?>
@@ -588,7 +652,7 @@ $storage_percentage = ($total_size / $storage_limit) * 100;
                             <div class="file-actions">
                                 <button class="action-btn" onclick="shareFile(<?php echo $file['id']; ?>)" title="Share">🔗</button>
                                 <button class="action-btn" onclick="downloadFile(<?php echo $file['id']; ?>)" title="Download">⬇️</button>
-                                <button class="action-btn" onclick="renameFile(<?php echo $file['id']; ?>, '<?php echo htmlspecialchars($file['original_filename'], ENT_QUOTES); ?>')" title="Rename">✏️</button>
+                                <button class="action-btn" onclick="renameFile(<?php echo $file['id']; ?>, '<?php echo htmlspecialchars(urldecode($file['original_filename']), ENT_QUOTES); ?>')" title="Rename">✏️</button>
                                 <button class="action-btn" onclick="deleteFile(<?php echo $file['id']; ?>)" title="Delete">🗑️</button>
                             </div>
                         </div>
@@ -605,6 +669,28 @@ $storage_percentage = ($total_size / $storage_limit) * 100;
             <div class="modal-buttons">
                 <button class="modal-btn modal-btn-secondary" onclick="closeRenameModal()">Cancel</button>
                 <button class="modal-btn modal-btn-primary" onclick="confirmRename()">Rename</button>
+            </div>
+        </div>
+    </div>
+    
+    <div class="modal" id="createFolderModal">
+        <div class="modal-content">
+            <h3 class="modal-title">Create New Folder</h3>
+            <input type="text" class="modal-input" id="newFolderName" placeholder="Enter folder name">
+            <div class="modal-buttons">
+                <button class="modal-btn modal-btn-secondary" onclick="closeCreateFolder()">Cancel</button>
+                <button class="modal-btn modal-btn-primary" onclick="confirmCreateFolder()">Create</button>
+            </div>
+        </div>
+    </div>
+    
+    <div class="modal" id="renameFolderModal">
+        <div class="modal-content">
+            <h3 class="modal-title">Rename Folder</h3>
+            <input type="text" class="modal-input" id="newFolderNameRename" placeholder="Enter new name">
+            <div class="modal-buttons">
+                <button class="modal-btn modal-btn-secondary" onclick="closeRenameFolder()">Cancel</button>
+                <button class="modal-btn modal-btn-primary" onclick="confirmRenameFolder()">Rename</button>
             </div>
         </div>
     </div>
@@ -667,12 +753,6 @@ $storage_percentage = ($total_size / $storage_limit) * 100;
             }
         }
         
-        function addToQueue(file) {
-            const id = Date.now() + Math.random();
-            uploadQueue.push({ id, file, progress: 0, status: 'waiting' });
-            renderQueue();
-        }
-        
         function renderQueue() {
             if (uploadQueue.length === 0) {
                 uploadQueueDiv.classList.remove('active');
@@ -681,7 +761,16 @@ $storage_percentage = ($total_size / $storage_limit) * 100;
             }
             
             uploadQueueDiv.classList.add('active');
-            uploadQueueDiv.innerHTML = uploadQueue.map(item => `
+            uploadQueueDiv.innerHTML = uploadQueue.map(item => {
+                let statusText = getStatusText(item.status);
+                if (item.status === 'uploading' && item.speed) {
+                    statusText = `${item.speed} • ${item.timeLeft} remaining`;
+                }
+                if (item.status === 'error' && item.errorMessage) {
+                    statusText = `✗ ${item.errorMessage}`;
+                }
+                
+                return `
                 <div class="upload-item" data-id="${item.id}">
                     <div class="upload-item-header">
                         <div class="upload-filename">${escapeHtml(item.file.name)}</div>
@@ -690,9 +779,9 @@ $storage_percentage = ($total_size / $storage_limit) * 100;
                     <div class="upload-progress-bar">
                         <div class="upload-progress-fill" style="width: ${item.progress}%"></div>
                     </div>
-                    <div class="upload-status ${item.status}">${getStatusText(item.status)}</div>
+                    <div class="upload-status ${item.status}">${statusText}</div>
                 </div>
-            `).join('');
+            `}).join('');
         }
         
         function getStatusText(status) {
@@ -703,6 +792,19 @@ $storage_percentage = ($total_size / $storage_limit) * 100;
                 case 'error': return '✗ Upload failed';
                 default: return '';
             }
+        }
+        
+        function addToQueue(file) {
+            // Check file size before adding (client-side check)
+            const maxSize = 500 * 1024 * 1024; // 500MB
+            if (file.size > maxSize) {
+                showNotification('File "' + file.name + '" exceeds 500MB limit', 'error');
+                return;
+            }
+            
+            const id = Date.now() + Math.random();
+            uploadQueue.push({ id, file, progress: 0, status: 'waiting' });
+            renderQueue();
         }
         
         function processQueue() {
@@ -731,7 +833,13 @@ $storage_percentage = ($total_size / $storage_limit) * 100;
             const formData = new FormData();
             formData.append('file', item.file);
             
+            if (item.folder_id) {
+                formData.append('folder_id', item.folder_id);
+            }
+            
             item.status = 'uploading';
+            item.startTime = Date.now();
+            item.lastLoaded = 0;
             renderQueue();
             
             const xhr = new XMLHttpRequest();
@@ -740,6 +848,16 @@ $storage_percentage = ($total_size / $storage_limit) * 100;
                 if (e.lengthComputable) {
                     const percentComplete = Math.round((e.loaded / e.total) * 100);
                     item.progress = percentComplete;
+                    
+                    // Calculate speed and time
+                    const elapsed = (Date.now() - item.startTime) / 1000; // seconds
+                    const speed = e.loaded / elapsed; // bytes per second
+                    const remaining = e.total - e.loaded;
+                    const timeLeft = remaining / speed; // seconds
+                    
+                    item.speed = formatSpeed(speed);
+                    item.timeLeft = formatTime(timeLeft);
+                    
                     renderQueue();
                 }
             });
@@ -750,8 +868,11 @@ $storage_percentage = ($total_size / $storage_limit) * 100;
                     if (response.success) {
                         item.status = 'success';
                         item.progress = 100;
+                        item.speed = '';
+                        item.timeLeft = '';
                     } else {
                         item.status = 'error';
+                        item.errorMessage = response.message;
                     }
                 } else {
                     item.status = 'error';
@@ -768,6 +889,18 @@ $storage_percentage = ($total_size / $storage_limit) * 100;
             
             xhr.open('POST', 'upload.php');
             xhr.send(formData);
+        }
+        
+        function formatSpeed(bytesPerSecond) {
+            if (bytesPerSecond < 1024) return bytesPerSecond.toFixed(0) + ' B/s';
+            if (bytesPerSecond < 1048576) return (bytesPerSecond / 1024).toFixed(2) + ' KB/s';
+            return (bytesPerSecond / 1048576).toFixed(2) + ' MB/s';
+        }
+        
+        function formatTime(seconds) {
+            if (seconds < 60) return Math.round(seconds) + 's';
+            if (seconds < 3600) return Math.round(seconds / 60) + 'm ' + Math.round(seconds % 60) + 's';
+            return Math.round(seconds / 3600) + 'h ' + Math.round((seconds % 3600) / 60) + 'm';
         }
         
         function escapeHtml(text) {
@@ -886,6 +1019,110 @@ $storage_percentage = ($total_size / $storage_limit) * 100;
             window.location.href = 'logout.php';
         }
         
+        // Folder functions
+        let currentFolderId = null;
+        
+        function showCreateFolder() {
+            document.getElementById('newFolderName').value = '';
+            document.getElementById('createFolderModal').classList.add('active');
+        }
+        
+        function closeCreateFolder() {
+            document.getElementById('createFolderModal').classList.remove('active');
+        }
+        
+        function confirmCreateFolder() {
+            const folderName = document.getElementById('newFolderName').value.trim();
+            if (!folderName) {
+                showNotification('Please enter a folder name', 'error');
+                return;
+            }
+            
+            const params = new URLSearchParams(window.location.search);
+            const parentId = params.get('folder');
+            
+            fetch('folder_operations.php', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/x-www-form-urlencoded',
+                },
+                body: 'action=create&folder_name=' + encodeURIComponent(folderName) + 
+                      (parentId ? '&parent_id=' + parentId : '')
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.success) {
+                    showNotification('Folder created successfully!', 'success');
+                    closeCreateFolder();
+                    setTimeout(() => location.reload(), 1000);
+                } else {
+                    showNotification('Failed: ' + data.message, 'error');
+                }
+            });
+        }
+        
+        function openFolder(folderId) {
+            window.location.href = 'dashboard.php?folder=' + folderId;
+        }
+        
+        function deleteFolder(folderId) {
+            if (confirm('Are you sure? This will delete the folder and all its contents.')) {
+                fetch('folder_operations.php', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/x-www-form-urlencoded',
+                    },
+                    body: 'action=delete&folder_id=' + folderId
+                })
+                .then(response => response.json())
+                .then(data => {
+                    if (data.success) {
+                        showNotification('Folder deleted successfully!', 'success');
+                        setTimeout(() => location.reload(), 1000);
+                    } else {
+                        showNotification('Delete failed: ' + data.message, 'error');
+                    }
+                });
+            }
+        }
+        
+        function renameFolder(folderId, currentName) {
+            currentFolderId = folderId;
+            document.getElementById('newFolderNameRename').value = currentName;
+            document.getElementById('renameFolderModal').classList.add('active');
+        }
+        
+        function closeRenameFolder() {
+            document.getElementById('renameFolderModal').classList.remove('active');
+            currentFolderId = null;
+        }
+        
+        function confirmRenameFolder() {
+            const newName = document.getElementById('newFolderNameRename').value.trim();
+            if (!newName) {
+                showNotification('Please enter a name', 'error');
+                return;
+            }
+            
+            fetch('folder_operations.php', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/x-www-form-urlencoded',
+                },
+                body: 'action=rename&folder_id=' + currentFolderId + '&new_name=' + encodeURIComponent(newName)
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.success) {
+                    showNotification('Folder renamed successfully!', 'success');
+                    closeRenameFolder();
+                    setTimeout(() => location.reload(), 1000);
+                } else {
+                    showNotification('Rename failed: ' + data.message, 'error');
+                }
+            });
+        }
+        
         function uploadFromURL() {
             const urlInput = document.getElementById('urlInput');
             const url = urlInput.value.trim();
@@ -959,27 +1196,3 @@ $storage_percentage = ($total_size / $storage_limit) * 100;
     </script>
 </body>
 </html>
-
-<?php
-function formatBytes($bytes, $precision = 2) {
-    $units = array('B', 'KB', 'MB', 'GB', 'TB');
-    
-    $bytes = max($bytes, 0);
-    $pow = floor(($bytes ? log($bytes) : 0) / log(1024));
-    $pow = min($pow, count($units) - 1);
-    
-    $bytes /= pow(1024, $pow);
-    
-    return round($bytes, $precision) . ' ' . $units[$pow];
-}
-
-function getFileIcon($fileType) {
-    if (strpos($fileType, 'image') !== false) return '🖼️';
-    if (strpos($fileType, 'video') !== false) return '🎥';
-    if (strpos($fileType, 'audio') !== false) return '🎵';
-    if (strpos($fileType, 'pdf') !== false) return '📄';
-    if (strpos($fileType, 'zip') !== false || strpos($fileType, 'rar') !== false) return '📦';
-    if (strpos($fileType, 'text') !== false) return '📝';
-    return '📄';
-}
-?>

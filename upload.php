@@ -11,6 +11,9 @@ if (!isset($_SESSION['user_id'])) {
 
 $user_id = $_SESSION['user_id'];
 
+// Get folder_id if provided
+$folder_id = isset($_POST['folder_id']) ? intval($_POST['folder_id']) : null;
+
 // Get user's storage type
 $conn = getDBConnection();
 $stmt = $conn->prepare("SELECT storage_type FROM users WHERE id = ?");
@@ -27,16 +30,16 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_FILES['file'])) {
     // Validate file
     if ($file['error'] !== UPLOAD_ERR_OK) {
         $error_messages = [
-            UPLOAD_ERR_INI_SIZE => 'File exceeds upload_max_filesize',
-            UPLOAD_ERR_FORM_SIZE => 'File exceeds MAX_FILE_SIZE',
-            UPLOAD_ERR_PARTIAL => 'File was only partially uploaded',
+            UPLOAD_ERR_INI_SIZE => 'File exceeds server upload limit (500MB). Please contact your hosting provider if this limit needs to be increased.',
+            UPLOAD_ERR_FORM_SIZE => 'File exceeds the maximum allowed size',
+            UPLOAD_ERR_PARTIAL => 'File was only partially uploaded. Please try again.',
             UPLOAD_ERR_NO_FILE => 'No file was uploaded',
-            UPLOAD_ERR_NO_TMP_DIR => 'Missing temporary folder',
-            UPLOAD_ERR_CANT_WRITE => 'Failed to write file to disk',
-            UPLOAD_ERR_EXTENSION => 'Upload stopped by extension'
+            UPLOAD_ERR_NO_TMP_DIR => 'Missing temporary folder on server',
+            UPLOAD_ERR_CANT_WRITE => 'Failed to write file to disk. Check server permissions.',
+            UPLOAD_ERR_EXTENSION => 'Upload stopped by server extension'
         ];
         
-        $message = $error_messages[$file['error']] ?? 'Unknown upload error';
+        $message = $error_messages[$file['error']] ?? 'Unknown upload error (code: ' . $file['error'] . ')';
         echo json_encode(['success' => false, 'message' => $message]);
         exit();
     }
@@ -74,8 +77,13 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_FILES['file'])) {
                 throw new Exception('Failed to read uploaded file');
             }
             
-            $stmt = $conn->prepare("INSERT INTO files (user_id, filename, original_filename, file_size, file_type, file_data, storage_type) VALUES (?, ?, ?, ?, ?, ?, 'database')");
-            $stmt->bind_param("ississ", $user_id, $unique_filename, $original_filename, $file_size, $file_type, $file_data);
+            $stmt = $conn->prepare("INSERT INTO files (user_id, folder_id, filename, original_filename, file_size, file_type, file_data, storage_type) VALUES (?, ?, ?, ?, ?, ?, ?, 'database')");
+            $null = null;
+            if ($folder_id) {
+                $stmt->bind_param("iississ", $user_id, $folder_id, $unique_filename, $original_filename, $file_size, $file_type, $file_data);
+            } else {
+                $stmt->bind_param("iississ", $user_id, $null, $unique_filename, $original_filename, $file_size, $file_type, $file_data);
+            }
             
             if ($stmt->execute()) {
                 echo json_encode(['success' => true, 'message' => 'File uploaded to database']);
@@ -97,8 +105,13 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_FILES['file'])) {
             
             if (move_uploaded_file($file['tmp_name'], $upload_path)) {
                 // Save to database
-                $stmt = $conn->prepare("INSERT INTO files (user_id, filename, original_filename, file_size, file_type, storage_type) VALUES (?, ?, ?, ?, ?, 'filesystem')");
-                $stmt->bind_param("issss", $user_id, $unique_filename, $original_filename, $file_size, $file_type);
+                $stmt = $conn->prepare("INSERT INTO files (user_id, folder_id, filename, original_filename, file_size, file_type, storage_type) VALUES (?, ?, ?, ?, ?, ?, 'filesystem')");
+                $null = null;
+                if ($folder_id) {
+                    $stmt->bind_param("iissis", $user_id, $folder_id, $unique_filename, $original_filename, $file_size, $file_type);
+                } else {
+                    $stmt->bind_param("iissis", $user_id, $null, $unique_filename, $original_filename, $file_size, $file_type);
+                }
                 
                 if ($stmt->execute()) {
                     echo json_encode(['success' => true, 'message' => 'File uploaded successfully']);
